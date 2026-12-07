@@ -107,7 +107,7 @@
     <!-- EQUIPOS -->
     <section id="tab-teams" class="admin-tab">
       <h2 class="section-title">Equipos (11)</h2>
-      <p style="max-width:600px">Los puntos, victorias, poles y podios de cada equipo se recalculan solos a partir de sus pilotos. Acá podés ajustar manualmente la cuota simulada del equipo.</p>
+      <p style="max-width:600px">Los puntos, victorias y podios de cada equipo se calculan con el equipo que el piloto tenía en cada fecha: si cambia de escudería, los puntos que ya sumó quedan en el equipo anterior. Acá podés ajustar manualmente la cuota simulada del equipo.</p>
       <div id="admin-teams-list"></div>
     </section>
 
@@ -202,7 +202,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/data.js"></script>
-<script src="js/app.js?v=17"></script>
+<script src="js/app.js?v=18"></script>
 <script src="js/admin.js"></script>
 <nav class="bottom-nav">
   <div class="bottom-nav-inner">
