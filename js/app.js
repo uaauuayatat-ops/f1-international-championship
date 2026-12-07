@@ -169,16 +169,47 @@ function constructorStandings() {
 /* ----------------------------------------------------------
    4) RECÁLCULO AUTOMÁTICO
    ---------------------------------------------------------- */
+/* Equipo con el que el piloto disputó una fecha.
+   Cada resultado guarda una "foto" (teamIds) al cargarse para que,
+   si el piloto cambia de escudería, los puntos ya sumados queden
+   en el equipo anterior y no se muden al nuevo. */
+function teamIdForWeekend(driverId, r1, r2) {
+  return (r1?.teamIds?.[driverId]) || (r2?.teamIds?.[driverId]) || getDriver(driverId)?.teamId || null;
+}
+
+/* Al cambiar un piloto de equipo, sella sus resultados ya cargados
+   con el equipo anterior (solo los que todavía no tienen foto). */
+function stampPastResultsWithTeam(driverId, teamId) {
+  if (!driverId || !teamId || !DB.calendar) return;
+  DB.calendar.forEach(race => {
+    ["r1", "r2"].forEach(key => {
+      const ses = race.results?.[key];
+      if (!ses || !(ses.orderIds?.length > 0)) return;
+      const raced = ses.orderIds.includes(driverId) || (ses.dnfIds || []).includes(driverId);
+      if (!raced) return;
+      ses.teamIds = ses.teamIds || {};
+      if (ses.teamIds[driverId] === undefined) ses.teamIds[driverId] = teamId;
+    });
+  });
+}
+
 function recalcTeams() {
   DB.teams.forEach(t => { t.points = 0; t.wins = 0; t.poles = 0; t.podiums = 0; });
-  DB.drivers.forEach(d => {
-    if (!d.teamId) return;
-    const t = getTeam(d.teamId);
+  const credit = (teamId, points, win, podium) => {
+    if (!teamId) return;
+    const t = getTeam(teamId);
     if (!t) return;
-    t.points += d.season.points;
-    t.wins += d.season.wins;
-    t.poles += d.season.poles;
-    t.podiums += d.season.podiums;
+    t.points += points || 0;
+    t.wins += win || 0;
+    t.podiums += podium || 0;
+  };
+  DB.calendar.forEach(race => {
+    const r1 = race.results?.r1;
+    const r2 = race.results?.r2;
+    if (!(r1?.orderIds?.length > 0) && !(r2?.orderIds?.length > 0)) return;
+    weekendPointsAwards(r1, r2).forEach(({ id, points, win, podium }) => {
+      credit(teamIdForWeekend(id, r1, r2), points, win, podium);
+    });
   });
 }
 
@@ -640,12 +671,42 @@ function computeWeekendRanking(r1, r2) {
   return eligible.sort((a, b) => a.total - b.total);
 }
 
+/* Puntos que reparte un fin de semana, como lista de premios.
+   Fuente única de verdad para pilotos (recalcSeasonPoints) y
+   equipos (recalcTeams). */
+function weekendPointsAwards(r1, r2) {
+  const awards = [];
+  const r1Done = r1?.orderIds?.length > 0;
+  const r2Done = r2?.orderIds?.length > 0;
+  const add = (id, points, win = false, podium = false) => {
+    if (!id) return;
+    awards.push({ id, points: points || 0, win: win ? 1 : 0, podium: podium ? 1 : 0 });
+  };
+
+  /* Bonus por ganar cada sección */
+  if (r1Done) add(r1.orderIds[0], 1);
+  if (r2Done) add(r2.orderIds[0], 1);
+
+  /* Extra por ganar ambas secciones */
+  const w1 = r1Done ? r1.orderIds[0] : null;
+  const w2 = r2Done ? r2.orderIds[0] : null;
+  if (w1 && w2 && w1 === w2) add(w1, 3);
+
+  /* Clasificación combinada del fin de semana */
+  if (r1Done || r2Done) {
+    computeWeekendRanking(r1, r2).forEach(({ id }, idx) => {
+      add(id, POINTS_SYSTEM[idx] || 0, idx === 0, idx < 3);
+    });
+  }
+
+  return awards;
+}
+
 function recalcSeasonPoints() {
   DB.drivers.forEach(d => {
     d.season = { ...d.season, points: 0, wins: 0, podiums: 0, poles: 0, fastLaps: 0, dnf: 0 };
     d.recentPositions = [];
   });
-  const addPt = id => { const d = getDriver(id); if (d) d.season.points += 1; };
 
   DB.calendar.forEach(race => {
     const r1 = race.results?.r1;
@@ -653,34 +714,22 @@ function recalcSeasonPoints() {
     const r1Done = r1?.orderIds?.length > 0;
     const r2Done = r2?.orderIds?.length > 0;
 
-    /* Bonus por ganar cada sección */
-    if (r1Done) addPt(r1.orderIds[0]);
-    if (r2Done) addPt(r2.orderIds[0]);
-
-    /* Extra por ganar ambas secciones */
-    const w1 = r1Done ? r1.orderIds[0] : null;
-    const w2 = r2Done ? r2.orderIds[0] : null;
-    if (w1 && w2 && w1 === w2) {
-      const d = getDriver(w1);
-      if (d) d.season.points += 3;
-    }
-
-    /* Clasificación combinada del fin de semana
-       - Abandonar (DNF) un día → queda fuera de la clasificación (sin puntos del finde)
-       - No participar un día → ese día suma +2:00 al tiempo combinado */
+    /* Posición reciente de cada piloto clasificado */
     if (r1Done || r2Done) {
-      const ranked = computeWeekendRanking(r1, r2);
-
-      ranked.forEach(({ id }, idx) => {
-        const pts = POINTS_SYSTEM[idx] || 0;
+      computeWeekendRanking(r1, r2).forEach(({ id }, idx) => {
         const d = getDriver(id);
-        if (!d || !pts) { if (d) d.recentPositions.push(idx + 1); return; }
-        d.season.points += pts;
-        if (idx === 0) d.season.wins++;
-        if (idx < 3) d.season.podiums++;
-        d.recentPositions.push(idx + 1);
+        if (d) d.recentPositions.push(idx + 1);
       });
     }
+
+    /* Puntos del fin de semana (secciones + bonus + combinada) */
+    weekendPointsAwards(r1, r2).forEach(({ id, points, win, podium }) => {
+      const d = getDriver(id);
+      if (!d) return;
+      d.season.points += points;
+      d.season.wins += win;
+      d.season.podiums += podium;
+    });
 
     /* DNFs y posición reciente de quienes no clasifican */
     [r1, r2].forEach(ses => {
@@ -699,7 +748,18 @@ function recalcSeasonPoints() {
 
 function submitRaceResult(round, raceKey, orderIds, dnfIds, times) {
   const race = DB.calendar.find(r => r.round === round);
-  if (race) race.results[raceKey] = { orderIds, dnfIds, times: times || {}, loadedAt: new Date().toISOString() };
+  if (race) {
+    /* Guardamos el equipo de cada piloto en esta fecha. Si después
+       cambia de escudería, estos puntos ya no se moverán con él. */
+    const prev = race.results?.[raceKey];
+    const teamIds = { ...(prev?.teamIds || {}) };
+    [...orderIds, ...(dnfIds || [])].forEach(id => {
+      if (teamIds[id] !== undefined) return;
+      const driver = getDriver(id);
+      if (driver?.teamId) teamIds[id] = driver.teamId;
+    });
+    race.results[raceKey] = { orderIds, dnfIds, times: times || {}, teamIds, loadedAt: new Date().toISOString() };
+  }
 
   recalcSeasonPoints();
   recalcTeams();

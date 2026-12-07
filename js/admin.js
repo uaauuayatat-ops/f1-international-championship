@@ -116,9 +116,17 @@ function saveDriverFromForm() {
   const status = document.getElementById("driver-status").value;
   const bio = document.getElementById("driver-bio").value.trim();
 
+  let transferred = false;
   if (id) {
     const d = getDriver(id);
+    const prevTeamId = d.teamId || null;
     Object.assign(d, { name, number, country, flag, teamId, status, bio });
+    /* Si cambia de equipo, los puntos que ya sumó quedan en la
+       escudería anterior (no se los lleva a la nueva). */
+    if (prevTeamId && prevTeamId !== teamId) {
+      stampPastResultsWithTeam(id, prevTeamId);
+      transferred = true;
+    }
   } else {
     DB.drivers.push({
       id: "d" + Date.now(), name, number, country, flag, teamId, status, rumorTeams: [],
@@ -132,7 +140,9 @@ function saveDriverFromForm() {
   recalcAll();
   document.getElementById("driver-form").reset();
   renderAdminAll();
-  toast("Piloto guardado ✔");
+  toast(transferred
+    ? "Piloto guardado ✔ — sus puntos quedan en el equipo anterior"
+    : "Piloto guardado ✔");
 }
 
 function deleteDriver(id) {
