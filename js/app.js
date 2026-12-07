@@ -749,10 +749,12 @@ function recalcSeasonPoints() {
 function submitRaceResult(round, raceKey, orderIds, dnfIds, times) {
   const race = DB.calendar.find(r => r.round === round);
   if (race) {
+    if (!race.results) race.results = { r1: null, r2: null };
     /* Guardamos el equipo de cada piloto en esta fecha. Si después
        cambia de escudería, estos puntos ya no se moverán con él. */
     const prev = race.results?.[raceKey];
-    const teamIds = { ...(prev?.teamIds || {}) };
+    const archived = race.teamArchive?.[raceKey] || {};
+    const teamIds = { ...archived, ...(prev?.teamIds || {}) };
     [...orderIds, ...(dnfIds || [])].forEach(id => {
       if (teamIds[id] !== undefined) return;
       const driver = getDriver(id);

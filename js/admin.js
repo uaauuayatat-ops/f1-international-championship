@@ -230,8 +230,10 @@ function renderAdminCalendar() {
   if (list) {
     list.innerHTML = DB.calendar.map(r => `
       <div class="admin-row">
-        R${r.round} — ${r.flag} ${r.circuit} (${fmtDateShort(r.r1)} / ${fmtDateShort(r.r2)})
-        ${r.results.r1 ? " · R1 cargado" : ""} ${r.results.r2 ? " · R2 cargado" : ""}
+        <span>R${r.round} — ${r.flag} ${r.circuit} (${fmtDateShort(r.r1)} / ${fmtDateShort(r.r2)})</span>
+        ${r.results?.r1?.orderIds?.length ? `<span class="badge badge-ok">R1 cargado</span> <button class="btn-mini danger" onclick="clearRaceResult(${r.round}, 'r1')">Borrar R1</button>` : `<span class="badge">R1 pendiente</span>`}
+        ${r.results?.r2?.orderIds?.length ? `<span class="badge badge-ok">R2 cargado</span> <button class="btn-mini danger" onclick="clearRaceResult(${r.round}, 'r2')">Borrar R2</button>` : `<span class="badge">R2 pendiente</span>`}
+        ${(r.results?.r1?.orderIds?.length || r.results?.r2?.orderIds?.length) ? `<button class="btn-mini danger" onclick="clearRaceResult(${r.round}, 'all')">Borrar GP completo</button>` : ""}
       </div>`).join("");
   }
 }
@@ -271,6 +273,43 @@ function saveResultFromForm() {
   renderAdminAll();
   toast("Resultado cargado y clasificaciones recalculadas ✔");
 }
+
+/* Borra el resultado de un día (r1/r2) o de todo el GP y recalcula
+   todo, para poder volver a cargarlo desde cero. */
+function clearRaceResult(round, raceKey) {
+  const race = DB.calendar.find(r => r.round === round);
+  if (!race) return;
+  const label = raceKey === "r1" ? "sábado (R1)" : raceKey === "r2" ? "domingo (R2)" : "todo el GP";
+  if (!confirm(`¿Borrar el resultado de ${label} de R${race.round} — ${race.circuit}?`)) return;
+
+  if (!race.results) race.results = { r1: null, r2: null };
+  if (race.results) {
+    /* Guardamos la foto de equipos para que, si se vuelve a cargar
+       el resultado, los puntos sigan yendo al equipo correcto. */
+    race.teamArchive = race.teamArchive || {};
+    if (raceKey === "r1" || raceKey === "r2") {
+      race.teamArchive[raceKey] = race.results[raceKey]?.teamIds || race.teamArchive[raceKey] || {};
+      race.results[raceKey] = null;
+    } else {
+      race.teamArchive.r1 = race.results.r1?.teamIds || race.teamArchive.r1 || {};
+      race.teamArchive.r2 = race.results.r2?.teamIds || race.teamArchive.r2 || {};
+      race.results = { r1: null, r2: null };
+    }
+  }
+
+  recalcSeasonPoints();
+  recalcTeams();
+  recalcOdds();
+  recalcConstructorOdds();
+  recalcPower();
+  const mathematicalChampion = checkMathematicalChampion();
+  DB.mathematicalChampion = mathematicalChampion ? mathematicalChampion.id : null;
+
+  saveDB(DB);
+  renderAdminAll();
+  toast("Resultado borrado. Ya podés cargarlo de nuevo.");
+}
+
 function addCircuitFromForm() {
   const circuit = document.getElementById("circuit-name").value.trim();
   const flag = document.getElementById("circuit-flag").value.trim();
@@ -341,7 +380,7 @@ function closeSeasonFromForm() {
     d.season = { wins:0, podiums:0, poles:0, fastLaps:0, dnf:0, points:0 };
     d.recentPositions = [];
   });
-  DB.calendar.forEach(r => { r.results = { r1: null, r2: null }; });
+  DB.calendar.forEach(r => { r.results = { r1: null, r2: null }; delete r.teamArchive; });
   recalcAll();
   renderAdminAll();
   toast("Temporada archivada. ¡Arrancó la nueva!");
