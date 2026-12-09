@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clasificación de estructura — F1 International Championship</title>
+<meta name="description" content="Clasificación de estructura: puntos combinados de los equipos que forman cada grupo de escuderías.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="CSS/style.css">
+</head>
+<body data-page="structures">
+
+ <header class="site-header">
+  <div class="nav-inner">
+    <a href="index.html" class="brand"><span class="stripe"></span>F1 <small>INTERNATIONAL CHAMPIONSHIP</small></a>
+    <nav class="nav-menu">
+      <a href="index.html" data-nav="home">Inicio</a>
+      <a href="noticias.html" data-nav="news">Noticias</a>
+      <a href="mercado.html" data-nav="market">Mercado de pilotos</a>
+      <a href="pilotos.html" data-nav="drivers">Campeonato de pilotos</a>
+      <a href="constructores.html" data-nav="constructors">Campeonato de constructores</a>
+      <a href="estructura.html" data-nav="structures">Clasificación de estructura</a>
+      <a href="cuotas.html" data-nav="odds">Cuotas simuladas</a>
+      <a href="duelo-interno.html" data-nav="duel">Duelo interno</a>
+      <a href="power-ranking.html" data-nav="power">Clasificación de poder</a>
+      <a href="calendario.html" data-nav="calendar">Calendario</a>
+      <a href="estadisticas.html" data-nav="stats">Estadísticas</a>
+      <a href="admin.html" data-nav="admin">Administración</a>
+    </nav>
+    <div class="nav-extra">
+      <button class="mode-toggle" aria-label="Cambiar tema">🌙</button>
+      <button class="nav-toggle" aria-label="Abrir menú"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<main class="section container">
+  <h1>Clasificación de estructura</h1>
+  <p style="max-width:660px">Puntos combinados de los equipos que forman cada estructura, temporada <span data-season>26/27</span>. Los puntos de cada escudería se suman a su estructura según los resultados del campeonato de constructores.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Pos</th><th>Estructura</th><th>Equipos</th><th>Pts</th><th>Vic.</th><th>Podios</th></tr>
+      </thead>
+      <tbody id="structures-table-body"></tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title" style="margin-top:36px">Equipos sin estructura</h2>
+  <p style="max-width:660px">Estos equipos no están asignados a ninguna estructura y no suman en la tabla principal.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Pos</th><th>Equipo</th><th>Pts</th><th>Vic.</th><th>Podios</th></tr>
+      </thead>
+      <tbody id="unassigned-teams-body"></tbody>
+    </table>
+  </div>
+</main>
+
+<footer class="site-footer container">
+  <div>© <span data-season>26/27</span> F1 International Championship — sitio no oficial, proyecto de fan.</div>
+  <div>Las cuotas son <strong>simuladas</strong>, no constituyen apuestas reales.</div>
+</footer>
+
+<!-- Firebase (base de datos compartida) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/data.js?v=21"></script>
+<script src="js/app.js?v=21"></script>
+<nav class="bottom-nav">
+  <div class="bottom-nav-inner">
+    <a href="index.html" data-nav="home"><span class="bn-icon">&#127968;</span>Inicio</a>
+    <a href="noticias.html" data-nav="news"><span class="bn-icon">&#128240;</span>Noticias</a>
+    <a href="pilotos.html" data-nav="drivers"><span class="bn-icon">&#127937;</span>Pilotos</a>
+    <a href="constructores.html" data-nav="constructors"><span class="bn-icon">&#127981;</span>Construct.</a>
+    <a href="cuotas.html" data-nav="odds"><span class="bn-icon">&#128200;</span>Cuotas</a>
+    <a href="duelo-interno.html" data-nav="duel"><span class="bn-icon">&#9876;&#65039;</span>Duelo</a>
+    <a href="calendario.html" data-nav="calendar"><span class="bn-icon">&#128197;</span>Calen.</a>
+    <a href="estadisticas.html" data-nav="stats"><span class="bn-icon">&#128202;</span>Stats</a>
+    <button type="button" class="bn-more" data-bnmore aria-label="M&aacute;s opciones"><span class="bn-icon">&#8942;</span>M&aacute;s</button>
+  </div>
+</nav>
+<div class="bn-overlay" data-bnoverlay></div>
+<div class="bn-panel" data-bnpanel>
+  <div class="bn-panel-header">Secciones</div>
+  <a href="estructura.html" data-nav="structures"><span class="bn-icon">&#127970;</span>Clasificaci&oacute;n de estructura</a>
+  <a href="mercado.html" data-nav="market"><span class="bn-icon">&#128260;</span>Mercado de pilotos</a>
+  <a href="power-ranking.html" data-nav="power"><span class="bn-icon">&#9889;</span>Clasificaci&oacute;n de poder</a>
+  <a href="admin.html" data-nav="admin"><span class="bn-icon">&#128295;</span>Administraci&oacute;n</a>
+</div>
+</body>
+</html>

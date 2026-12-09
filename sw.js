@@ -1,8 +1,9 @@
-const CACHE_NAME = "f1-championship-v19";
+const CACHE_NAME = "f1-championship-v21";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
+  "./estructura.html",
   "./manifest.json",
 
   "./CSS/style.css",
