@@ -911,36 +911,67 @@ function powerTrendArrow(rank, prevRank) {
    un piloto que NO estaba en el favoritismo entra al listado si
    terminó mejor que algún favorito (se le calcula su cuota).
    ---------------------------------------------------------- */
-function computeRaceCuota(d) {
+/* Fuerza de un piloto para predecir el próximo GP.
+   Combina los resultados que viene teniendo (puntos, victorias,
+   podios y últimas posiciones) con una base de cuota, así nunca
+   queda en cero y los favoritos no se empatan todos. */
+function driverStrength(d) {
+  const season = d.season || {};
+  const points = Math.max(0, season.points || 0);
+  const wins = Math.max(0, season.wins || 0);
+  const podiums = Math.max(0, season.podiums || 0);
   const rec = (d.recentPositions || []).slice(-5);
-  let strength = 0;
+  let recent = 0.35;
   if (rec.length) {
     const avg = rec.reduce((a, b) => a + b, 0) / rec.length;
-    strength += Math.max(0, 1 - (avg - 1) / 10);
-  } else {
-    strength += 0.35;
+    recent = Math.max(0.02, (21 - avg) / 20);
   }
-  strength += Math.min((d.season?.points || 0) / 60, 0.6);
-  const p = Math.max(0.05, Math.min(0.5, 0.1 + strength * 0.4));
-  return Math.max(1.60, Math.min(15, Math.round((1 / p) * 100) / 100));
+  const form = points + recent * 25 + Math.min(wins, 8) * 8 + Math.min(podiums, 12) * 4;
+  const baseOdds = (typeof d.odds === "number" && d.odds > 1) ? d.odds : (d.startingOdds || 30);
+  const base = 60 / baseOdds;
+  return Math.max(0.05, form + base);
+}
+
+/* Probabilidad de ganar el próximo GP de cada piloto.
+   Se reparte el 100% entre toda la parrilla según su fuerza, así
+   cada favorito tiene una cuota distinta y coherente. */
+function fieldWinProbMap() {
+  const drivers = (DB.drivers || []).filter(d => !String(d.id).startsWith("libre"));
+  const powered = drivers.map(d => ({ id: d.id, w: Math.pow(driverStrength(d), 1.6) }));
+  const total = powered.reduce((sum, x) => sum + x.w, 0) || 1;
+  const map = new Map();
+  powered.forEach(x => map.set(x.id, x.w / total));
+  return map;
+}
+
+function computeRaceCuota(d, probMap) {
+  const p = (probMap && probMap.get(d.id)) || 0.05;
+  const odds = 1 / Math.max(0.005, p);
+  return Math.max(1.05, Math.min(200, Math.round(odds * 100) / 100));
 }
 
 function raceFavorites(race, key) {
   const order = (race.results && race.results[key] && race.results[key].orderIds) || [];
-  let favs = (race.favorites && race.favorites[key]) || [];
-  if (!favs.length) {
-    // Sin favoritos definidos → por rendimiento (puntos de temporada).
-    const byPerf = [...DB.drivers].sort((a,b) =>
-      (b.season.points || 0) - (a.season.points || 0) || (a.odds ?? 99) - (b.odds ?? 99));
-    favs = byPerf.slice(0,3).map(d => d.id);
-  }
+  const probMap = fieldWinProbMap();
+  const favs = (race.favorites && race.favorites[key]) || [];
 
-  // Normalizar: acepta strings o { id, c }
-  const base = favs.map(f => {
-    const obj = typeof f === "string" ? { id: f } : f;
-    const d = getDriver(obj.id);
-    return d ? { id: d.id, c: obj.c || computeRaceCuota(d) } : null;
-  }).filter(Boolean).slice(0,3);
+  let base;
+  if (favs.length) {
+    // Favoritos definidos a mano (acepta strings o { id, c }).
+    base = favs.map(f => {
+      const obj = typeof f === "string" ? { id: f } : f;
+      const d = getDriver(obj.id);
+      return d ? { id: d.id, c: obj.c || computeRaceCuota(d, probMap) } : null;
+    }).filter(Boolean).slice(0, 3);
+  } else {
+    // Sin favoritos definidos → los 3 con mejor probabilidad según
+    // los resultados que vienen teniendo.
+    base = [...DB.drivers]
+      .filter(d => !String(d.id).startsWith("libre"))
+      .sort((a, b) => (probMap.get(b.id) || 0) - (probMap.get(a.id) || 0))
+      .slice(0, 3)
+      .map(d => ({ id: d.id, c: computeRaceCuota(d, probMap) }));
+  }
 
   if (!order.length) return base;
 
@@ -956,7 +987,7 @@ function raceFavorites(race, key) {
     const beatsFavorite = favIds.some(f => order.indexOf(f) > idx);
     if (beatsFavorite) {
       const d = getDriver(id);
-      if (d) out.push({ id: d.id, c: computeRaceCuota(d) });
+      if (d) out.push({ id: d.id, c: computeRaceCuota(d, probMap) });
     }
   }
   return out;
