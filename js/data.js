@@ -39,6 +39,43 @@ const DEFAULT_TEAMS = [
   { id: "alphatauri", name: "Alpha Tauri", color: "#1634CB", logo: "assets/team/alphatauri.png", points: 0, wins: 0, poles: 0, podiums: 0, odds: 32, rivalryA: 1.90, rivalryB: 1.95 },
 ];
 
+/* ---------------------- ESTRUCTURAS / GRUPOS ---------------------- */
+/* Cada estructura suma los puntos, victorias y podios de sus equipos
+   en el campeonato de constructores. Los equipos que no estén acá
+   aparecen aparte como "sin estructura". */
+const DEFAULT_STRUCTURES = [
+  {
+    id: "rb-evolution",
+    name: "TEAM RB EVOLUTION",
+    color: "#061D42",
+    teams: ["redbull", "racingbulls", "alphatauri"],
+  },
+  {
+    id: "ferrari-group",
+    name: "FERRARI RACING GROUP",
+    color: "#DC0000",
+    teams: ["ferrari", "porsche", "lamborghini"],
+  },
+  {
+    id: "mercedes-amg",
+    name: "MERCEDES AMG PERFORMANCE ASSOCIATION",
+    color: "#00D2BE",
+    teams: ["mercedes", "alpine", "williams"],
+  },
+  {
+    id: "fxr-worldwide",
+    name: "FXR WORLDWIDE",
+    color: "#BB0A30",
+    teams: ["audifxr", "astonmartin"],
+  },
+  {
+    id: "renault-germany",
+    name: "RENAULT GERMANY RACING ALLIANCE",
+    color: "#FFD800",
+    teams: ["mclaren", "lotus", "bmw"],
+  },
+];
+
 /* ---------------------- PILOTOS (28) ---------------------- */
 const DEFAULT_DRIVERS = [
   {

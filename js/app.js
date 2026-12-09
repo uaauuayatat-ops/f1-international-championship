@@ -21,6 +21,7 @@ function buildSeed() {
   return {
     season: SEASON_LABEL,
     teams: structuredClone(DEFAULT_TEAMS),
+    structures: structuredClone(DEFAULT_STRUCTURES),
     drivers: structuredClone(DEFAULT_DRIVERS).map(d => ({ ...d, recentPositions: d.recentPositions || [] })),
     calendar: structuredClone(DEFAULT_CALENDAR),
     news: structuredClone(DEFAULT_NEWS),
@@ -164,6 +165,42 @@ function driverStandings() {
 function constructorStandings() {
   const sorted = [...DB.teams].sort((a,b) => b.points - a.points);
   return sorted.map((t, i) => ({ ...t, pos: i+1, champion: t.champion === true }));
+}
+
+function structureList() {
+  const defaults = (typeof DEFAULT_STRUCTURES !== "undefined") ? DEFAULT_STRUCTURES : [];
+  const stored = (DB && Array.isArray(DB.structures)) ? DB.structures : [];
+  if (!stored.length) return defaults;
+  /* Combinamos las estructuras guardadas con las de fábrica:
+     así, si agregamos una estructura nueva, aparece igual aunque
+     la base de datos ya tenga las anteriores guardadas. */
+  const byId = new Map(stored.map(s => [s.id, s]));
+  defaults.forEach(d => {
+    if (!byId.has(d.id)) byId.set(d.id, d);
+  });
+  return [...byId.values()];
+}
+
+function structureStandings() {
+  const rows = structureList().map(s => {
+    const teams = (s.teams || []).map(id => getTeam(id)).filter(Boolean);
+    return {
+      ...s,
+      teams,
+      points: teams.reduce((sum, t) => sum + (t.points || 0), 0),
+      wins: teams.reduce((sum, t) => sum + (t.wins || 0), 0),
+      podiums: teams.reduce((sum, t) => sum + (t.podiums || 0), 0),
+    };
+  }).sort((a, b) => b.points - a.points || b.wins - a.wins || b.podiums - a.podiums);
+  const leaderPoints = rows[0] ? rows[0].points : 0;
+  return rows.map((s, i) => ({ ...s, pos: i + 1, gap: leaderPoints - s.points }));
+}
+
+function teamsWithoutStructure() {
+  const assigned = new Set(structureList().flatMap(s => s.teams || []));
+  return [...DB.teams]
+    .filter(t => !assigned.has(t.id))
+    .sort((a, b) => (b.points || 0) - (a.points || 0) || (b.wins || 0) - (a.wins || 0));
 }
 
 /* ----------------------------------------------------------
@@ -573,7 +610,6 @@ function recalcPower() {
 
 function recalcAll() {
   recalcTeams();
-  recalcConstructorOdds();
   recalcPower();
   saveDB(DB);
 }
@@ -1134,6 +1170,49 @@ function renderConstructorsStandings() {
 }
 
 /* ----------------------------------------------------------
+   10b) RENDER: CLASIFICACIÓN DE ESTRUCTURA
+   ---------------------------------------------------------- */
+function renderStructuresStandings() {
+  const tbody = document.getElementById("structures-table-body");
+  if (tbody) {
+    const ss = structureStandings();
+    tbody.innerHTML = ss.length
+      ? ss.map(s => `
+        <tr>
+          <td class="pos">${s.pos}</td>
+          <td class="driver-cell">
+            <span class="team-dot" style="background:${s.color || "#8a8d93"};margin-right:6px"></span>
+            <strong>${s.name}</strong>
+          </td>
+          <td>${s.teams.map(t => `<span class="team-dot" style="background:${t.color};margin:0 4px 0 8px"></span>${t.name}`).join("")}</td>
+          <td class="strong">${s.points}</td>
+          <td>${s.wins}</td>
+          <td>${s.podiums}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="6" class="empty">Todavía no hay estructuras definidas.</td></tr>`;
+  }
+
+  const otherBody = document.getElementById("unassigned-teams-body");
+  if (otherBody) {
+    const others = teamsWithoutStructure();
+    otherBody.innerHTML = others.length
+      ? others.map((t, i) => `
+        <tr>
+          <td class="pos">${i + 1}</td>
+          <td class="driver-cell">
+            <span class="team-dot" style="background:${t.color};margin-right:6px"></span>
+            <img src="${t.logo || ''}" class="team-logo" alt="${t.name}">
+            ${t.name}
+          </td>
+          <td class="strong">${t.points || 0}</td>
+          <td>${t.wins || 0}</td>
+          <td>${t.podiums || 0}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="5" class="empty">Todos los equipos están asignados a una estructura.</td></tr>`;
+  }
+}
+
+/* ----------------------------------------------------------
    11) RENDER: CUOTAS SIMULADAS
    ---------------------------------------------------------- */
 function renderOdds() {
@@ -1643,13 +1722,13 @@ function initSearch(inputId, cardsSelector, containerSelector) {
 function renderCurrentPage() {
   const page = document.body.dataset.page;
   recalcTeams();
-  recalcConstructorOdds();
   recalcPower();
   if (page === "home") renderHome();
   if (page === "news") renderNews();
   if (page === "market") { renderMarket(); initSearch("market-search", ".driver-card", "#market-groups"); }
   if (page === "drivers") renderDriversStandings();
   if (page === "constructors") renderConstructorsStandings();
+  if (page === "structures") renderStructuresStandings();
   if (page === "odds") renderOdds();
   if (page === "duel") renderRivalries();
   if (page === "power") renderPowerRanking();
