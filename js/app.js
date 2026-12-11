@@ -283,7 +283,7 @@ function recalcOdds() {
     if (r2Done) completedRaces++; else remainingRaces++;
   });
 
-  if (remainingRaces <= 0) return;
+  if (remainingRaces <= 0) { recalcTitleProbabilities(); return; }
 
   const remainingGps = DB.calendar.filter(r =>
     !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
@@ -297,11 +297,11 @@ function recalcOdds() {
       const startOdds = startingOddsMap[id] ?? d.startingOdds ?? d.odds ?? 50;
       d.oddsPrev = startOdds;
       d.odds = startOdds;
-      d.probability = Math.round((100 / startOdds) * 10) / 10;
       d.oddsHistory = [startOdds];
       d.oddsPointsReference = 0;
     });
     DB.mathematicalChampion = null;
+    recalcTitleProbabilities();
     return;
   }
 
@@ -456,7 +456,6 @@ else if (pointsGained >= 27) newOdds *= 0.96;
 
     d.oddsPrev = typeof d.odds === "number" ? d.odds : baseOdds;
     d.odds = newOdds;
-    d.probability = Math.round((100 / newOdds) * 10) / 10;
     d.oddsHistory = [...(d.oddsHistory || []), newOdds].slice(-10);
     d.oddsPointsReference = d.season?.points || 0;
   });
@@ -466,6 +465,86 @@ else if (pointsGained >= 27) newOdds *= 0.96;
   } else {
     DB.mathematicalChampion = null;
   }
+
+  recalcTitleProbabilities();
+}
+
+/* Probabilidad real de salir campeón.
+   Se calcula con los puntos actuales, el déficit respecto al líder,
+   las carreras que quedan y la forma reciente. NO toca las cuotas
+   manuales: solo actualiza el % que se muestra en la página. */
+function recalcTitleProbabilities() {
+  const drivers = (DB && DB.drivers) || [];
+  const calendar = (DB && DB.calendar) || [];
+  if (!drivers.length || !calendar.length) return;
+
+  const freeIds = ["libre1","libre2","libre3","libre4"];
+  const idOf = d => String(d.id || d.driverId || d.slug || d.key || "").toLowerCase().trim();
+  const eligible = drivers.filter(d => !freeIds.includes(idOf(d)));
+
+  drivers.forEach(d => {
+    if (freeIds.includes(idOf(d))) d.probability = null;
+  });
+  if (!eligible.length) return;
+
+  const remainingGps = calendar.filter(r =>
+    !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
+  const completedSessions = calendar.reduce((n, r) =>
+    n + (r.results?.r1?.orderIds?.length > 0 ? 1 : 0)
+      + (r.results?.r2?.orderIds?.length > 0 ? 1 : 0), 0);
+
+  /* Pretemporada: normalizamos las cuotas iniciales para que sumen 100%. */
+  if (completedSessions === 0) {
+    const implied = eligible.map(d => {
+      const start = (typeof d.startingOdds === "number" && d.startingOdds > 0)
+        ? d.startingOdds
+        : ((typeof d.odds === "number" && d.odds > 0) ? d.odds : 50);
+      return { d, w: 1 / start };
+    });
+    const total = implied.reduce((sum, x) => sum + x.w, 0) || 1;
+    implied.forEach(({ d, w }) => {
+      d.probability = Math.round((w / total) * 1000) / 10;
+    });
+    return;
+  }
+
+  const sorted = [...eligible].sort((a, b) => (b.season?.points || 0) - (a.season?.points || 0));
+  const leader = sorted[0];
+  const leaderPoints = leader?.season?.points || 0;
+
+  /* Temporada terminada: el primero es campeón. */
+  if (remainingGps <= 0) {
+    eligible.forEach(d => { d.probability = d === leader ? 100 : 0; });
+    return;
+  }
+
+  const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
+
+  const alive = eligible.filter(d => (d.season?.points || 0) + maxPointsRemaining > leaderPoints);
+
+  /* Campeón matemático: nadie más puede alcanzarlo. */
+  if (alive.length <= 1) {
+    eligible.forEach(d => { d.probability = d === leader ? 100 : 0; });
+    return;
+  }
+
+  /* Peso 100% basado en el déficit de puntos: cuanto más lejos del
+     líder, menos probabilidad. Es monótono con la clasificación, así
+     nunca un piloto mejor ubicado queda por debajo de uno peor. */
+  const raw = new Map();
+  alive.forEach(d => {
+    const points = d.season?.points || 0;
+    const deficit = Math.max(0, leaderPoints - points);
+    const ratio = Math.min(1, deficit / Math.max(1, maxPointsRemaining));
+    raw.set(d, Math.pow(Math.max(0.0001, 1 - ratio), 3));
+  });
+
+  const total = [...raw.values()].reduce((sum, w) => sum + w, 0) || 1;
+  eligible.forEach(d => {
+    if (!raw.has(d)) { d.probability = 0; return; }
+    const p = raw.get(d) / total;
+    d.probability = Math.round(p * 1000) / 10;
+  });
 }
 
 function recalcConstructorOdds() {
@@ -1026,9 +1105,13 @@ function renderHomeFavorites() {
 }
 
 function renderHome() {
-  const leader = [...DB.drivers]
-  .filter(d => d.odds != null)
-  .sort((a, b) => a.odds - b.odds)[0];
+  const byProbability = [...DB.drivers]
+    .filter(d => d.probability != null)
+    .sort((a, b) => (b.probability || 0) - (a.probability || 0))[0];
+  const byOdds = [...DB.drivers]
+    .filter(d => d.odds != null)
+    .sort((a, b) => a.odds - b.odds)[0];
+  const leader = byProbability || byOdds;
   const el = id => document.getElementById(id);
   renderHomeFavorites();
   renderMathematicalChampion();
@@ -1753,6 +1836,7 @@ function initSearch(inputId, cardsSelector, containerSelector) {
 function renderCurrentPage() {
   const page = document.body.dataset.page;
   recalcTeams();
+  recalcTitleProbabilities();
   recalcPower();
   if (page === "home") renderHome();
   if (page === "news") renderNews();
