@@ -171,7 +171,7 @@
     <!-- CUOTAS Y POWER RANKING MANUAL -->
     <section id="tab-odds" class="admin-tab">
 <h2 class="section-title">Ajuste manual</h2>
-      <p style="max-width:640px">Las cuotas y el Power Ranking manual se respetan: ya no se pisan solos al abrir la página. Si querés que el sistema vuelva a ordenar el Power Ranking según puntos y forma, usá el botón de recálculo.</p>
+      <p style="max-width:640px">El Power Ranking se ordena solo según los resultados (puntos, victorias, podios y forma). Si fijás un puesto a mano, se respeta y los demás se acomodan. <strong>Recalcular Power Ranking</strong> borra esos ajustes manuales y reordena todo. Las cuotas manuales no se tocan.</p>
       <div style="margin-bottom:18px; display:flex; gap:10px; flex-wrap:wrap">
         <button class="btn secondary" type="button" onclick="forceRecalcPower()">Recalcular Power Ranking</button>
         <button class="btn secondary" type="button" onclick="forceRecalcOdds()">Forzar recálculo de cuotas</button>
@@ -202,10 +202,10 @@
 <!-- Firebase (base de datos compartida) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=25"></script>
-<script src="js/data.js?v=25"></script>
-<script src="js/app.js?v=25"></script>
-<script src="js/admin.js?v=25"></script>
+<script src="js/firebase-config.js?v=26"></script>
+<script src="js/data.js?v=26"></script>
+<script src="js/app.js?v=26"></script>
+<script src="js/admin.js?v=26"></script>
 <nav class="bottom-nav">
   <div class="bottom-nav-inner">
     <a href="index.html" data-nav="home"><span class="bn-icon">&#127968;</span>Inicio</a>
