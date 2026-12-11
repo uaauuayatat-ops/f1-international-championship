@@ -47,6 +47,9 @@ function initAdmin() {
 }
 
 function renderAdminAll() {
+  /* Corrige rankings viejos una sola vez y guarda; después respeta
+     lo que el admin haya cargado a mano. */
+  if (recalcPower()) saveDB(DB);
   renderAdminDriversList();
   renderAdminDriverForm();
   renderAdminTeamsList();

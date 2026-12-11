@@ -674,17 +674,70 @@ function recalcConstructorOdds() {
   });
 }
 
-function recalcPower() {
-  DB.drivers.forEach(d => { d.powerRankPrev = d.powerRank; });
-  const scored = DB.drivers.map(d => {
-    const recent = d.recentPositions.slice(-5);
-    const recentAvg = recent.length ? recent.reduce((a,b)=>a+b,0)/recent.length : 99;
-    const errorPenalty = d.season.dnf * 2;
-    const poleBonus = d.season.poles * 1.5;
-    const score = recentAvg - poleBonus + errorPenalty;
+/* Versión del ranking automático. Cuando cambia, se recalcula una
+   sola vez para corregir rankings viejos y después se respeta lo
+   que el admin haya puesto a mano. */
+const POWER_RANK_VERSION = 2;
+
+/* Power Ranking.
+   - Sin `force`: NO pisa los puestos existentes (respeta lo manual).
+     Solo completa puestos que falten.
+   - Con `force` (botón "Recalcular Power Ranking"): reordena todo
+     según puntos, victorias, podios y forma reciente.
+   Devuelve true si conviene guardar los cambios. */
+function recalcPower(force = false) {
+  const drivers = DB.drivers || [];
+  if (!drivers.length) return false;
+
+  const valid = d => Number.isFinite(d.powerRank) && d.powerRank >= 1;
+  const missing = drivers.filter(d => !valid(d));
+  const hasResults = (DB.calendar || []).some(r =>
+    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
+  const needsMigration = DB.powerRankVersion !== POWER_RANK_VERSION && hasResults;
+
+  if (!force && !needsMigration) {
+    if (!missing.length) return false;
+    const used = new Set(drivers.filter(valid).map(d => d.powerRank));
+    let next = 1;
+    missing
+      .sort((a, b) => (b.season?.points || 0) - (a.season?.points || 0))
+      .forEach(d => {
+        while (used.has(next)) next++;
+        d.powerRank = next;
+        used.add(next);
+      });
+    return true;
+  }
+
+  if (force) drivers.forEach(d => { d.powerRankPrev = d.powerRank; });
+
+  const scored = drivers.map(d => {
+    const s = d.season || {};
+    const points = s.points || 0;
+    const wins = s.wins || 0;
+    const podiums = s.podiums || 0;
+    const recent = Array.isArray(d.recentPositions) ? d.recentPositions.slice(-5) : [];
+    const recentAvg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 10;
+    const recentBonus = Math.max(0, 21 - recentAvg) / 2;
+    const score = points + wins * 4 + podiums * 2 + recentBonus - (s.dnf || 0) * 2;
     return { d, score };
-  }).sort((a,b) => a.score - b.score);
-  scored.forEach(({d}, i) => { d.powerRank = i + 1; });
+  }).sort((a, b) => b.score - a.score);
+
+  scored.forEach(({ d }, i) => {
+    d.powerRank = i + 1;
+    if (!force) d.powerRankPrev = i + 1; // migración: sin flechas falsas
+  });
+
+  DB.powerRankVersion = POWER_RANK_VERSION;
+  return true;
+}
+
+/* Recalcula SOLO el power ranking, sin tocar cuotas ni probabilidades. */
+function forceRecalcPower() {
+  recalcPower(true);
+  saveDB(DB);
+  renderCurrentPage();
+  if (typeof toast === "function") toast("Power Ranking recalculado ✔");
 }
 
 function recalcAll() {
@@ -1837,7 +1890,8 @@ function renderCurrentPage() {
   const page = document.body.dataset.page;
   recalcTeams();
   recalcTitleProbabilities();
-  recalcPower();
+  const powerChanged = recalcPower();
+  if (powerChanged) saveDB(DB);
   if (page === "home") renderHome();
   if (page === "news") renderNews();
   if (page === "market") { renderMarket(); initSearch("market-search", ".driver-card", "#market-groups"); }
