@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v26";
+const APP_BUILD = "v27";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -675,23 +675,56 @@ function recalcConstructorOdds() {
   });
 }
 
-/* Puntaje de fuerza para el Power Ranking.
-   Los puntos mandan (así los buenos pilotos siempre están arriba);
-   victorias, podios y forma reciente desempatan. */
-function powerScore(d) {
-  const s = d.season || {};
-  const points = s.points || 0;
-  const wins = s.wins || 0;
-  const podiums = s.podiums || 0;
-  const recent = Array.isArray(d.recentPositions) ? d.recentPositions.slice(-5) : [];
-  const recentAvg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 10;
-  const recentBonus = Math.max(0, 21 - recentAvg) / 2;
-  return points + wins * 4 + podiums * 2 + recentBonus - (s.dnf || 0) * 2;
+/* Power Ranking basado en CÓMO VIENEN los últimos GP.
+   No usa la posición del campeonato: mira los últimos 5 fines de
+   semana y le da más peso al más reciente. Devuelve un mapa
+   id → puntaje (más alto = mejor forma). */
+function recentFormMap() {
+  const WINDOW = 5;
+  const drivers = (DB.drivers || []).filter(d => !String(d.id).startsWith("libre"));
+  const gridSize = Math.max(1, drivers.length);
+
+  const completed = (DB.calendar || []).filter(r =>
+    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0
+  ).slice(-WINDOW);
+
+  const totals = new Map();
+  drivers.forEach(d => totals.set(d.id, { weighted: 0, weight: 0 }));
+
+  completed.forEach((race, idx) => {
+    const weight = idx + 1; // el GP más reciente pesa más
+    const ranking = computeWeekendRanking(race.results?.r1, race.results?.r2);
+    const posMap = new Map();
+    ranking.forEach((x, i) => posMap.set(x.id, i + 1));
+    const dnf = new Set([
+      ...(race.results?.r1?.dnfIds || []),
+      ...(race.results?.r2?.dnfIds || []),
+    ]);
+
+    drivers.forEach(d => {
+      let pos;
+      if (posMap.has(d.id)) pos = posMap.get(d.id);
+      else if (dnf.has(d.id)) pos = gridSize + 3; // abandono
+      else pos = gridSize;                        // no participó / no clasificó
+      const t = totals.get(d.id);
+      t.weighted += weight * pos;
+      t.weight += weight;
+    });
+  });
+
+  const map = new Map();
+  drivers.forEach(d => {
+    const t = totals.get(d.id);
+    if (!t.weight) { map.set(d.id, null); return; }
+    const avg = t.weighted / t.weight;         // menor = mejor
+    map.set(d.id, (gridSize + 1) - avg);       // invertido: mayor = mejor
+  });
+  return map;
 }
 
 /* Power Ranking.
-   - Se recalcula SIEMPRE según los resultados actuales, así las
-     posiciones cambian cuando cambian los puntos.
+   - Se recalcula SIEMPRE según cómo vienen en los últimos 5 GP
+     (no según la posición del campeonato).
    - Si un piloto tiene `powerManual`, se respeta el puesto que le
      puso el admin y los demás se acomodan alrededor.
    - `force` borra los ajustes manuales y reordena todo.
@@ -707,13 +740,21 @@ function recalcPower(force = false) {
     });
   }
 
+  const formMap = recentFormMap();
+  const scoreOf = d => {
+    const form = formMap.get(d.id);
+    if (form != null) return form;
+    /* Sin resultados todavía: se usa el orden de siempre como base. */
+    return (d.season?.points || 0);
+  };
+
   const manual = drivers
     .filter(d => d.powerManual && Number.isFinite(d.powerRank) && d.powerRank >= 1)
     .sort((a, b) => a.powerRank - b.powerRank);
 
   const auto = drivers
     .filter(d => !manual.includes(d))
-    .sort((a, b) => powerScore(b) - powerScore(a));
+    .sort((a, b) => scoreOf(b) - scoreOf(a));
 
   const n = drivers.length;
   const order = new Array(n).fill(null);
