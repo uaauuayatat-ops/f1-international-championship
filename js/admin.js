@@ -345,7 +345,12 @@ function updateDriverOdds(id, value) {
 }
 function updateDriverPower(id, value) {
   const d = getDriver(id);
-  if (d) { d.powerRankPrev = d.powerRank; d.powerRank = parseInt(value) || d.powerRank; }
+  if (d) {
+    const n = parseInt(value, 10);
+    d.powerRankPrev = d.powerRank;
+    d.powerManual = true;
+    if (Number.isFinite(n) && n >= 1 && n <= DB.drivers.length) d.powerRank = n;
+  }
   saveDB(DB);
   toast("Power ranking manual actualizado");
 }

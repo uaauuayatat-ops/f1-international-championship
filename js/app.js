@@ -11,6 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
+const APP_BUILD = "v26";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -674,62 +675,75 @@ function recalcConstructorOdds() {
   });
 }
 
-/* Versión del ranking automático. Cuando cambia, se recalcula una
-   sola vez para corregir rankings viejos y después se respeta lo
-   que el admin haya puesto a mano. */
-const POWER_RANK_VERSION = 2;
+/* Puntaje de fuerza para el Power Ranking.
+   Los puntos mandan (así los buenos pilotos siempre están arriba);
+   victorias, podios y forma reciente desempatan. */
+function powerScore(d) {
+  const s = d.season || {};
+  const points = s.points || 0;
+  const wins = s.wins || 0;
+  const podiums = s.podiums || 0;
+  const recent = Array.isArray(d.recentPositions) ? d.recentPositions.slice(-5) : [];
+  const recentAvg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 10;
+  const recentBonus = Math.max(0, 21 - recentAvg) / 2;
+  return points + wins * 4 + podiums * 2 + recentBonus - (s.dnf || 0) * 2;
+}
 
 /* Power Ranking.
-   - Sin `force`: NO pisa los puestos existentes (respeta lo manual).
-     Solo completa puestos que falten.
-   - Con `force` (botón "Recalcular Power Ranking"): reordena todo
-     según puntos, victorias, podios y forma reciente.
-   Devuelve true si conviene guardar los cambios. */
+   - Se recalcula SIEMPRE según los resultados actuales, así las
+     posiciones cambian cuando cambian los puntos.
+   - Si un piloto tiene `powerManual`, se respeta el puesto que le
+     puso el admin y los demás se acomodan alrededor.
+   - `force` borra los ajustes manuales y reordena todo.
+   Devuelve true si cambió algún puesto (para guardarlo). */
 function recalcPower(force = false) {
   const drivers = DB.drivers || [];
   if (!drivers.length) return false;
 
-  const valid = d => Number.isFinite(d.powerRank) && d.powerRank >= 1;
-  const missing = drivers.filter(d => !valid(d));
-  const hasResults = (DB.calendar || []).some(r =>
-    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
-  const needsMigration = DB.powerRankVersion !== POWER_RANK_VERSION && hasResults;
-
-  if (!force && !needsMigration) {
-    if (!missing.length) return false;
-    const used = new Set(drivers.filter(valid).map(d => d.powerRank));
-    let next = 1;
-    missing
-      .sort((a, b) => (b.season?.points || 0) - (a.season?.points || 0))
-      .forEach(d => {
-        while (used.has(next)) next++;
-        d.powerRank = next;
-        used.add(next);
-      });
-    return true;
+  if (force) {
+    drivers.forEach(d => {
+      d.powerRankPrev = d.powerRank;
+      d.powerManual = false;
+    });
   }
 
-  if (force) drivers.forEach(d => { d.powerRankPrev = d.powerRank; });
+  const manual = drivers
+    .filter(d => d.powerManual && Number.isFinite(d.powerRank) && d.powerRank >= 1)
+    .sort((a, b) => a.powerRank - b.powerRank);
 
-  const scored = drivers.map(d => {
-    const s = d.season || {};
-    const points = s.points || 0;
-    const wins = s.wins || 0;
-    const podiums = s.podiums || 0;
-    const recent = Array.isArray(d.recentPositions) ? d.recentPositions.slice(-5) : [];
-    const recentAvg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 10;
-    const recentBonus = Math.max(0, 21 - recentAvg) / 2;
-    const score = points + wins * 4 + podiums * 2 + recentBonus - (s.dnf || 0) * 2;
-    return { d, score };
-  }).sort((a, b) => b.score - a.score);
+  const auto = drivers
+    .filter(d => !manual.includes(d))
+    .sort((a, b) => powerScore(b) - powerScore(a));
 
-  scored.forEach(({ d }, i) => {
-    d.powerRank = i + 1;
-    if (!force) d.powerRankPrev = i + 1; // migración: sin flechas falsas
+  const n = drivers.length;
+  const order = new Array(n).fill(null);
+
+  manual.forEach(d => {
+    let idx = Math.min(n - 1, Math.max(0, Math.round(d.powerRank) - 1));
+    while (idx < n && order[idx]) idx++;
+    if (idx >= n) idx = order.findIndex(x => !x);
+    if (idx >= 0) order[idx] = d;
   });
 
-  DB.powerRankVersion = POWER_RANK_VERSION;
-  return true;
+  let ai = 0;
+  for (let i = 0; i < n; i++) {
+    if (order[i]) continue;
+    while (ai < auto.length && order.includes(auto[ai])) ai++;
+    order[i] = auto[ai++] || null;
+  }
+
+  let changed = false;
+  order.forEach((d, i) => {
+    if (!d) return;
+    const rank = i + 1;
+    if (d.powerRank !== rank) {
+      d.powerRankPrev = d.powerRank;
+      d.powerRank = rank;
+      changed = true;
+    }
+  });
+
+  return changed;
 }
 
 /* Recalcula SOLO el power ranking, sin tocar cuotas ni probabilidades. */
@@ -948,6 +962,18 @@ function submitRaceResult(round, raceKey, orderIds, dnfIds, times) {
    ---------------------------------------------------------- */
 function initChrome() {
   document.querySelectorAll("[data-season]").forEach(el => el.textContent = DB.season);
+  console.log("F1 International Championship — build", APP_BUILD);
+
+  /* Etiqueta de versión visible en el pie: sirve para confirmar que
+     el navegador cargó los archivos nuevos. */
+  const footer = document.querySelector(".site-footer");
+  if (footer && !footer.querySelector(".build-tag")) {
+    const tag = document.createElement("span");
+    tag.className = "build-tag";
+    tag.textContent = APP_BUILD;
+    tag.style.cssText = "opacity:.55;font-size:.7rem;margin-left:8px;";
+    footer.appendChild(tag);
+  }
 
   const toggle = document.querySelector(".nav-toggle");
   const menu = document.querySelector(".nav-menu");
