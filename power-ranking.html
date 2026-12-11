@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Clasificación de poder — F1 International Championship</title>
+<title>Power Ranking — F1 International Championship</title>
 <meta name="description" content="Power ranking independiente del campeonato, calculado por ritmo, poles y consistencia reciente.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -23,7 +23,7 @@
       <a href="estructura.html" data-nav="structures">Clasificación de estructura</a>
       <a href="cuotas.html" data-nav="odds">Cuotas simuladas</a>
       <a href="duelo-interno.html" data-nav="duel">Duelo interno</a>
-      <a href="power-ranking.html" data-nav="power">Clasificación de poder</a>
+      <a href="power-ranking.html" data-nav="power">Power Ranking</a>
       <a href="calendario.html" data-nav="calendar">Calendario</a>
       <a href="estadisticas.html" data-nav="stats">Estadísticas</a>
       <a href="admin.html" data-nav="admin">Administración</a>
@@ -36,8 +36,8 @@
 </header>
 
 <main class="section container">
-  <h1>Clasificación de poder</h1>
-  <p style="max-width:640px">Ranking independiente del campeonato de puntos. Se calcula con el ritmo de las últimas carreras, poles, consistencia, errores y abandonos.</p>
+  <h1>Power Ranking</h1>
+  <p style="max-width:640px">Ranking independiente del campeonato de puntos. Se ordena según puntos, victorias, podios, forma reciente y abandonos, y respeta los ajustes manuales del administrador.</p>
   <div id="power-list"></div>
 </main>
 
@@ -49,9 +49,9 @@
 <!-- Firebase (base de datos compartida) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js"></script>
-<script src="js/data.js?v=23"></script>
-<script src="js/app.js?v=23"></script>
+<script src="js/firebase-config.js?v=25"></script>
+<script src="js/data.js?v=25"></script>
+<script src="js/app.js?v=25"></script>
 <nav class="bottom-nav">
   <div class="bottom-nav-inner">
     <a href="index.html" data-nav="home"><span class="bn-icon">&#127968;</span>Inicio</a>
@@ -70,7 +70,7 @@
   <div class="bn-panel-header">Secciones</div>
   <a href="estructura.html" data-nav="structures"><span class="bn-icon">&#127970;</span>Clasificaci&oacute;n de estructura</a>
   <a href="mercado.html" data-nav="market"><span class="bn-icon">&#128260;</span>Mercado de pilotos</a>
-  <a href="power-ranking.html" data-nav="power"><span class="bn-icon">&#9889;</span>Clasificaci&oacute;n de poder</a>
+  <a href="power-ranking.html" data-nav="power"><span class="bn-icon">&#9889;</span>Power Ranking</a>
   <a href="admin.html" data-nav="admin"><span class="bn-icon">&#128295;</span>Administraci&oacute;n</a>
 </div>
 </body>
