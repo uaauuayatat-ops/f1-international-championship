@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v31";
+const APP_BUILD = "v32";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -1499,15 +1499,19 @@ function renderOdds() {
     wrap.className = "grid-cards";
     wrap.innerHTML = ds.map(card).join("");
   } else {
+    const remainingGps = (DB.calendar || []).filter(r =>
+      !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
+    const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
     wrap.className = "odds-groups";
     wrap.innerHTML = `
       <div class="odds-group">
         <h2 class="section-title odds-group-title">En pelea por el campeonato <span class="count">${alive.length}</span></h2>
+        <p class="odds-group-note">Quedan ${remainingGps} GP (${maxPointsRemaining} pts máximos en juego).</p>
         <div class="odds-group-grid">${alive.map(card).join("") || '<p class="empty">Nadie en pelea.</p>'}</div>
       </div>
       <div class="odds-group odds-group-out">
         <h2 class="section-title odds-group-title">Sin chances <span class="count">${out.length}</span></h2>
-        <p class="odds-group-note">Ya no pueden alcanzar al líder aunque ganen todo lo que queda.</p>
+        <p class="odds-group-note">Ya no pueden alcanzar al líder aunque ganen todo lo que queda (${remainingGps} GP / ${maxPointsRemaining} pts máx.).</p>
         <div class="odds-group-grid">${out.map(card).join("")}</div>
       </div>`;
   }
