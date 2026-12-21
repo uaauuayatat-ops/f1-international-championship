@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v27";
+const APP_BUILD = "v30";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -523,7 +523,7 @@ function recalcTitleProbabilities() {
 
   const alive = eligible.filter(d => (d.season?.points || 0) + maxPointsRemaining > leaderPoints);
 
-  /* Campeón matemático: nadie más puede alcanzarlo. */
+  /* Campeón definido: nadie más puede alcanzarlo. */
   if (alive.length <= 1) {
     eligible.forEach(d => { d.probability = d === leader ? 100 : 0; });
     return;
@@ -1359,15 +1359,20 @@ function renderMarket() {
 function renderDriversStandings() {
   const tbody = document.getElementById("drivers-table-body");
   if (!tbody) return;
+  const seasonStarted = (DB.calendar || []).some(r =>
+    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
   const ds = driverStandings();
-  tbody.innerHTML = ds.map(d => `
-    <tr class="${d.champion ? 'champion-row' : ''}">
+  tbody.innerHTML = ds.map(d => {
+    const eliminated = seasonStarted && d.probability === 0 && !d.champion;
+    return `
+    <tr class="${d.champion ? 'champion-row' : ''} ${eliminated ? 'eliminated-row' : ''}">
       <td class="pos">${d.pos}</td>
       <td class="driver-cell">
         <a href="piloto.html?id=${d.id}">
           <img src="${teamLogo(d.teamId)}" class="team-logo" alt="${teamName(d.teamId)}">
           ${d.name} <span class="num">#${d.number ?? "-"}</span>
           ${d.champion ? '<span class="champion-badge">🏆 Campeón</span>' : ''}
+          ${eliminated ? '<span class="badge-eliminated badge-eliminated-sm">Sin chances</span>' : ''}
         </a>
       </td>
       <td>${teamName(d.teamId)}</td>
@@ -1377,8 +1382,9 @@ function renderDriversStandings() {
       <td>${d.season.dnf}</td>
       <td>${d.pos === 1 ? "—" : "-" + d.gap}</td>
       <td>${d.odds ?? "—"}</td>
-      <td>${trendArrow(d.odds, d.oddsPrev)}</td>
-    </tr>`).join("");
+      <td>${eliminated ? '<span class="trend flat">—</span>' : trendArrow(d.odds, d.oddsPrev)}</td>
+    </tr>`;
+  }).join("");
 }
 
 /* ----------------------------------------------------------
@@ -1452,9 +1458,26 @@ function renderStructuresStandings() {
 function renderOdds() {
   const wrap = document.getElementById("odds-list");
   if (!wrap) return;
-  const ds = driverStandings().filter(d => d.odds != null).sort((a,b)=>a.odds-b.odds);
-  wrap.innerHTML = ds.map(d => `
-    <div class="card odds-card fade-up">
+  const seasonStarted = (DB.calendar || []).some(r =>
+    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
+  const ds = driverStandings().filter(d => d.odds != null).sort((a, b) => {
+    const aOut = seasonStarted && a.probability === 0 ? 1 : 0;
+    const bOut = seasonStarted && b.probability === 0 ? 1 : 0;
+    if (aOut !== bOut) return aOut - bOut;
+    if (aOut) return (b.season?.points || 0) - (a.season?.points || 0);
+    return (b.probability || 0) - (a.probability || 0) || (a.odds ?? 999) - (b.odds ?? 999);
+  });
+
+  const card = (d) => {
+    const eliminated = seasonStarted && d.probability === 0;
+    const clinched = seasonStarted && d.probability === 100;
+    const probLabel = eliminated
+      ? `<span class="badge-eliminated">Sin chances</span>`
+      : clinched
+        ? `<span class="badge-clinched">Campeón</span>`
+        : `${d.probability ?? 0}% prob. campeón`;
+    return `
+    <div class="card odds-card fade-up ${eliminated ? "is-eliminated" : ""} ${clinched ? "is-clinched" : ""}">
       <div class="odds-top">
       <img src="${teamLogo(d.teamId)}" class="team-logo">
         <a href="piloto.html?id=${d.id}"><strong>${d.name}</strong></a>
@@ -1462,11 +1485,33 @@ function renderOdds() {
       </div>
       <div class="odds-mid">
         <div class="odds-value">${d.odds}</div>
-        <div class="odds-prob">${d.probability}% prob. campeón</div>
-        ${trendArrow(d.odds, d.oddsPrev)}
+        <div class="odds-prob">${probLabel}</div>
+        ${eliminated ? "" : trendArrow(d.odds, d.oddsPrev)}
       </div>
       <canvas class="odds-spark" data-history='${JSON.stringify(d.oddsHistory||[])}' height="40"></canvas>
-    </div>`).join("");
+    </div>`;
+  };
+
+  const alive = ds.filter(d => !(seasonStarted && d.probability === 0));
+  const out = ds.filter(d => seasonStarted && d.probability === 0);
+
+  if (!seasonStarted || out.length === 0) {
+    wrap.className = "grid-cards";
+    wrap.innerHTML = ds.map(card).join("");
+  } else {
+    wrap.className = "odds-groups";
+    wrap.innerHTML = `
+      <div class="odds-group">
+        <h2 class="section-title odds-group-title">En pelea por el campeonato <span class="count">${alive.length}</span></h2>
+        <div class="odds-group-grid">${alive.map(card).join("") || '<p class="empty">Nadie en pelea.</p>'}</div>
+      </div>
+      <div class="odds-group odds-group-out">
+        <h2 class="section-title odds-group-title">Sin chances <span class="count">${out.length}</span></h2>
+        <p class="odds-group-note">Ya no pueden alcanzar al líder aunque ganen todo lo que queda.</p>
+        <div class="odds-group-grid">${out.map(card).join("")}</div>
+      </div>`;
+  }
+
   wrap.querySelectorAll(".odds-spark").forEach(c => drawSparkline(c, JSON.parse(c.dataset.history)));
 }
 function drawSparkline(canvas, values) {
@@ -1898,13 +1943,24 @@ function renderDriverProfile() {
   if (!d) { wrap.innerHTML = `<p class="empty">Piloto no encontrado.</p>`; return; }
   document.title = `${d.name} — F1 International Championship`;
 
+  const seasonStarted = (DB.calendar || []).some(r =>
+    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
+  const eliminated = seasonStarted && d.probability === 0;
+  const clinched = seasonStarted && d.probability === 100;
+  const probText = eliminated
+    ? `<span class="badge-eliminated">Sin chances</span>`
+    : clinched
+      ? `<span class="badge-clinched">Campeón</span>`
+      : `${d.probability ?? 0}% prob. de campeón`;
+
   wrap.innerHTML = `
     <div class="profile-hero" style="--team-color:${teamColor(d.teamId)}">
       <div class="profile-photo">${d.flag || "🏁"}</div>
       <div>
         <h1>${d.name}</h1>
         <p class="profile-sub">${teamName(d.teamId)} · #${d.number ?? "-"} · ${d.country}</p>
-        ${d.odds != null ? `<p class="profile-odds">Cuota actual: <strong>${d.odds}</strong> · ${d.probability}% prob. de campeón</p>` : ""}
+        ${d.odds != null ? `<p class="profile-odds">Cuota actual: <strong>${d.odds}</strong> · ${probText}</p>` : ""}
+        ${eliminated ? `<p class="profile-eliminated-note">Ya no puede alcanzar al líder por puntos, aunque gane todo lo que queda.</p>` : ""}
       </div>
     </div>
     <p class="profile-bio">${d.bio}</p>
