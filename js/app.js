@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v30";
+const APP_BUILD = "v31";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -1945,6 +1945,11 @@ function renderDriverProfile() {
 
   const seasonStarted = (DB.calendar || []).some(r =>
     r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
+  const remainingGps = (DB.calendar || []).filter(r =>
+    !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
+  const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
+  const leaderPoints = Math.max(...(DB.drivers || []).map(x => x.season?.points || 0), 0);
+  const deficit = Math.max(0, leaderPoints - (d.season?.points || 0));
   const eliminated = seasonStarted && d.probability === 0;
   const clinched = seasonStarted && d.probability === 100;
   const probText = eliminated
@@ -1960,7 +1965,7 @@ function renderDriverProfile() {
         <h1>${d.name}</h1>
         <p class="profile-sub">${teamName(d.teamId)} · #${d.number ?? "-"} · ${d.country}</p>
         ${d.odds != null ? `<p class="profile-odds">Cuota actual: <strong>${d.odds}</strong> · ${probText}</p>` : ""}
-        ${eliminated ? `<p class="profile-eliminated-note">Ya no puede alcanzar al líder por puntos, aunque gane todo lo que queda.</p>` : ""}
+        ${eliminated ? `<p class="profile-eliminated-note">Está a <strong>${deficit}</strong> pts del líder y quedan <strong>${maxPointsRemaining}</strong> pts en juego (${remainingGps} GP). Ya no puede alcanzarlo.</p>` : ""}
       </div>
     </div>
     <p class="profile-bio">${d.bio}</p>
