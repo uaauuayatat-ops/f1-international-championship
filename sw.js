@@ -1,4 +1,4 @@
-const CACHE_NAME = "f1-championship-v27";
+const CACHE_NAME = "f1-championship-v30";
 
 const FILES_TO_CACHE = [
   "./",
