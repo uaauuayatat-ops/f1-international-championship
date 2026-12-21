@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v35";
+const APP_BUILD = "v36";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -1359,20 +1359,15 @@ function renderMarket() {
 function renderDriversStandings() {
   const tbody = document.getElementById("drivers-table-body");
   if (!tbody) return;
-  const seasonStarted = (DB.calendar || []).some(r =>
-    r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
   const ds = driverStandings();
-  tbody.innerHTML = ds.map(d => {
-    const eliminated = seasonStarted && d.probability === 0 && !d.champion;
-    return `
-    <tr class="${d.champion ? 'champion-row' : ''} ${eliminated ? 'eliminated-row' : ''}">
+  tbody.innerHTML = ds.map(d => `
+    <tr class="${d.champion ? 'champion-row' : ''}">
       <td class="pos">${d.pos}</td>
       <td class="driver-cell">
         <a href="piloto.html?id=${d.id}">
           <img src="${teamLogo(d.teamId)}" class="team-logo" alt="${teamName(d.teamId)}">
           ${d.name} <span class="num">#${d.number ?? "-"}</span>
           ${d.champion ? '<span class="champion-badge">🏆 Campeón</span>' : ''}
-          ${eliminated ? '<span class="badge-eliminated badge-eliminated-sm">Sin chances</span>' : ''}
         </a>
       </td>
       <td>${teamName(d.teamId)}</td>
@@ -1382,9 +1377,8 @@ function renderDriversStandings() {
       <td>${d.season.dnf}</td>
       <td>${d.pos === 1 ? "—" : "-" + d.gap}</td>
       <td>${d.odds ?? "—"}</td>
-      <td>${eliminated ? '<span class="trend flat">—</span>' : trendArrow(d.odds, d.oddsPrev)}</td>
-    </tr>`;
-  }).join("");
+      <td>${trendArrow(d.odds, d.oddsPrev)}</td>
+    </tr>`).join("");
 }
 
 /* ----------------------------------------------------------
@@ -1460,24 +1454,17 @@ function renderOdds() {
   if (!wrap) return;
   const seasonStarted = (DB.calendar || []).some(r =>
     r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
-  const ds = driverStandings().filter(d => d.odds != null).sort((a, b) => {
-    const aOut = seasonStarted && a.probability === 0 ? 1 : 0;
-    const bOut = seasonStarted && b.probability === 0 ? 1 : 0;
-    if (aOut !== bOut) return aOut - bOut;
-    if (aOut) return (b.season?.points || 0) - (a.season?.points || 0);
-    return (b.probability || 0) - (a.probability || 0) || (a.odds ?? 999) - (b.odds ?? 999);
-  });
+  const ds = driverStandings().filter(d => d.odds != null).sort((a, b) =>
+    (b.probability || 0) - (a.probability || 0) || (a.odds ?? 999) - (b.odds ?? 999));
 
-  const card = (d) => {
-    const eliminated = seasonStarted && d.probability === 0;
+  wrap.className = "grid-cards";
+  wrap.innerHTML = ds.map(d => {
     const clinched = seasonStarted && d.probability === 100;
-    const probLabel = eliminated
-      ? `<span class="badge-eliminated">Sin chances</span>`
-      : clinched
-        ? `<span class="badge-clinched">Campeón</span>`
-        : `${d.probability ?? 0}% prob. campeón`;
+    const probLabel = clinched
+      ? `<span class="badge-clinched">Campeón</span>`
+      : `${d.probability ?? 0}% prob. campeón`;
     return `
-    <div class="card odds-card fade-up ${eliminated ? "is-eliminated" : ""} ${clinched ? "is-clinched" : ""}">
+    <div class="card odds-card fade-up ${clinched ? "is-clinched" : ""}">
       <div class="odds-top">
       <img src="${teamLogo(d.teamId)}" class="team-logo">
         <a href="piloto.html?id=${d.id}"><strong>${d.name}</strong></a>
@@ -1486,35 +1473,11 @@ function renderOdds() {
       <div class="odds-mid">
         <div class="odds-value">${d.odds}</div>
         <div class="odds-prob">${probLabel}</div>
-        ${eliminated ? "" : trendArrow(d.odds, d.oddsPrev)}
+        ${trendArrow(d.odds, d.oddsPrev)}
       </div>
       <canvas class="odds-spark" data-history='${JSON.stringify(d.oddsHistory||[])}' height="40"></canvas>
     </div>`;
-  };
-
-  const alive = ds.filter(d => !(seasonStarted && d.probability === 0));
-  const out = ds.filter(d => seasonStarted && d.probability === 0);
-
-  if (!seasonStarted || out.length === 0) {
-    wrap.className = "grid-cards";
-    wrap.innerHTML = ds.map(card).join("");
-  } else {
-    const remainingGps = (DB.calendar || []).filter(r =>
-      !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
-    const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
-    wrap.className = "odds-groups";
-    wrap.innerHTML = `
-      <div class="odds-group">
-        <h2 class="section-title odds-group-title">En pelea por el campeonato <span class="count">${alive.length}</span></h2>
-        <p class="odds-group-note">Quedan ${remainingGps} GP (${maxPointsRemaining} pts máximos en juego).</p>
-        <div class="odds-group-grid">${alive.map(card).join("") || '<p class="empty">Nadie en pelea.</p>'}</div>
-      </div>
-      <div class="odds-group odds-group-out">
-        <h2 class="section-title odds-group-title">Sin chances <span class="count">${out.length}</span></h2>
-        <p class="odds-group-note">Ya no pueden alcanzar al líder aunque ganen todo lo que queda (${remainingGps} GP / ${maxPointsRemaining} pts máx.).</p>
-        <div class="odds-group-grid">${out.map(card).join("")}</div>
-      </div>`;
-  }
+  }).join("");
 
   wrap.querySelectorAll(".odds-spark").forEach(c => drawSparkline(c, JSON.parse(c.dataset.history)));
 }
@@ -1949,20 +1912,10 @@ function renderDriverProfile() {
 
   const seasonStarted = (DB.calendar || []).some(r =>
     r.results?.r1?.orderIds?.length > 0 || r.results?.r2?.orderIds?.length > 0);
-  const remainingGps = (DB.calendar || []).filter(r =>
-    !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
-  const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
-  const leaderPoints = Math.max(...(DB.drivers || []).map(x => Number(x.season?.points) || 0), 0);
-  const deficit = Math.max(0, leaderPoints - (Number(d.season?.points) || 0));
-  const canCatchCalc = (Number(d.season?.points) || 0) + maxPointsRemaining > leaderPoints;
-  const eliminated = seasonStarted && d.probability === 0;
   const clinched = seasonStarted && d.probability === 100;
-  const aliveCount = (DB.drivers || []).filter(x => !String(x.id).startsWith("libre")).filter(x => (Number(x.season?.points) || 0) + maxPointsRemaining > leaderPoints).length;
-  const probText = eliminated
-    ? `<span class="badge-eliminated">Sin chances</span>`
-    : clinched
-      ? `<span class="badge-clinched">Campeón</span>`
-      : `${d.probability ?? 0}% prob. de campeón`;
+  const probText = clinched
+    ? `<span class="badge-clinched">Campeón</span>`
+    : `${d.probability ?? 0}% prob. de campeón`;
 
   wrap.innerHTML = `
     <div class="profile-hero" style="--team-color:${teamColor(d.teamId)}">
@@ -1971,8 +1924,6 @@ function renderDriverProfile() {
         <h1>${d.name}</h1>
         <p class="profile-sub">${teamName(d.teamId)} · #${d.number ?? "-"} · ${d.country}</p>
         ${d.odds != null ? `<p class="profile-odds">Cuota actual: <strong>${d.odds}</strong> · ${probText}</p>` : ""}
-        ${eliminated ? `<p class="profile-eliminated-note">Está a <strong>${deficit}</strong> pts del líder y quedan <strong>${maxPointsRemaining}</strong> pts en juego (${remainingGps} GP). Ya no puede alcanzarlo.</p>` : ""}
-        <p class="profile-eliminated-note" style="opacity:.7;font-size:.75rem">Debug: pts=${Number(d.season?.points)||0} líder=${leaderPoints} déficit=${deficit} maxRest=${maxPointsRemaining} (gp=${remainingGps}*${MAX_GP_POINTS}) puedeAlcanzar=${canCatchCalc ? 'sí' : 'no'} vivos=${aliveCount} prob=${d.probability}</p>
       </div>
     </div>
     <p class="profile-bio">${d.bio}</p>
