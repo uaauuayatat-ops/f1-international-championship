@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v34";
+const APP_BUILD = "v35";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -1957,6 +1957,7 @@ function renderDriverProfile() {
   const canCatchCalc = (Number(d.season?.points) || 0) + maxPointsRemaining > leaderPoints;
   const eliminated = seasonStarted && d.probability === 0;
   const clinched = seasonStarted && d.probability === 100;
+  const aliveCount = (DB.drivers || []).filter(x => !String(x.id).startsWith("libre")).filter(x => (Number(x.season?.points) || 0) + maxPointsRemaining > leaderPoints).length;
   const probText = eliminated
     ? `<span class="badge-eliminated">Sin chances</span>`
     : clinched
@@ -1971,7 +1972,7 @@ function renderDriverProfile() {
         <p class="profile-sub">${teamName(d.teamId)} · #${d.number ?? "-"} · ${d.country}</p>
         ${d.odds != null ? `<p class="profile-odds">Cuota actual: <strong>${d.odds}</strong> · ${probText}</p>` : ""}
         ${eliminated ? `<p class="profile-eliminated-note">Está a <strong>${deficit}</strong> pts del líder y quedan <strong>${maxPointsRemaining}</strong> pts en juego (${remainingGps} GP). Ya no puede alcanzarlo.</p>` : ""}
-        <p class="profile-eliminated-note" style="opacity:.7;font-size:.75rem">Debug: pts=${Number(d.season?.points)||0} líder=${leaderPoints} déficit=${deficit} maxRest=${maxPointsRemaining} puedeAlcanzar=${canCatchCalc ? 'sí' : 'no'} prob=${d.probability}</p>
+        <p class="profile-eliminated-note" style="opacity:.7;font-size:.75rem">Debug: pts=${Number(d.season?.points)||0} líder=${leaderPoints} déficit=${deficit} maxRest=${maxPointsRemaining} (gp=${remainingGps}*${MAX_GP_POINTS}) puedeAlcanzar=${canCatchCalc ? 'sí' : 'no'} vivos=${aliveCount} prob=${d.probability}</p>
       </div>
     </div>
     <p class="profile-bio">${d.bio}</p>
