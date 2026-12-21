@@ -11,7 +11,7 @@
 
 const AUTH_KEY = "f1_admin_session";
 const ADMIN_PASSWORD = "f1admin2027";
-const APP_BUILD = "v32";
+const APP_BUILD = "v33";
 
 /* ----------------------------------------------------------
    1) BASE DE DATOS COMPARTIDA (Firebase Firestore)
@@ -308,22 +308,22 @@ function recalcOdds() {
 
   const sorted = [...drivers]
     .filter(d => !["libre1","libre2","libre3","libre4"].includes(getDriverId(d)))
-    .sort((a, b) => (b.season?.points || 0) - (a.season?.points || 0));
+    .sort((a, b) => (Number(b.season?.points) || 0) - (Number(a.season?.points) || 0));
 
   const leader = sorted[0];
   if (!leader) return;
-  const leaderPoints = leader.season?.points || 0;
+  const leaderPoints = Number(leader.season?.points) || 0;
 
   const mathematicallyAlive = new Set();
   sorted.forEach(d => {
-    const points = d.season?.points || 0;
+    const points = Number(d.season?.points) || 0;
     if (points + maxPointsRemaining > leaderPoints) mathematicallyAlive.add(d);
   });
 
   let mathematicalChampion = null;
   const leaderCanBeCaught = sorted.some(d => {
     if (d === leader) return false;
-    return (d.season?.points || 0) + maxPointsRemaining >= leaderPoints;
+    return (Number(d.season?.points) || 0) + maxPointsRemaining >= leaderPoints;
   });
   if (!leaderCanBeCaught) mathematicalChampion = leader;
 
@@ -509,9 +509,9 @@ function recalcTitleProbabilities() {
     return;
   }
 
-  const sorted = [...eligible].sort((a, b) => (b.season?.points || 0) - (a.season?.points || 0));
+  const sorted = [...eligible].sort((a, b) => (Number(b.season?.points) || 0) - (Number(a.season?.points) || 0));
   const leader = sorted[0];
-  const leaderPoints = leader?.season?.points || 0;
+  const leaderPoints = Number(leader?.season?.points) || 0;
 
   /* Temporada terminada: el primero es campeón. */
   if (remainingGps <= 0) {
@@ -521,7 +521,7 @@ function recalcTitleProbabilities() {
 
   const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
 
-  const alive = eligible.filter(d => (d.season?.points || 0) + maxPointsRemaining > leaderPoints);
+  const alive = eligible.filter(d => (Number(d.season?.points) || 0) + maxPointsRemaining > leaderPoints);
 
   /* Campeón definido: nadie más puede alcanzarlo. */
   if (alive.length <= 1) {
@@ -534,7 +534,7 @@ function recalcTitleProbabilities() {
      nunca un piloto mejor ubicado queda por debajo de uno peor. */
   const raw = new Map();
   alive.forEach(d => {
-    const points = d.season?.points || 0;
+    const points = Number(d.season?.points) || 0;
     const deficit = Math.max(0, leaderPoints - points);
     const ratio = Math.min(1, deficit / Math.max(1, maxPointsRemaining));
     raw.set(d, Math.pow(Math.max(0.0001, 1 - ratio), 3));
@@ -1952,8 +1952,8 @@ function renderDriverProfile() {
   const remainingGps = (DB.calendar || []).filter(r =>
     !((r.results?.r1?.orderIds?.length > 0) && (r.results?.r2?.orderIds?.length > 0))).length;
   const maxPointsRemaining = remainingGps * MAX_GP_POINTS;
-  const leaderPoints = Math.max(...(DB.drivers || []).map(x => x.season?.points || 0), 0);
-  const deficit = Math.max(0, leaderPoints - (d.season?.points || 0));
+  const leaderPoints = Math.max(...(DB.drivers || []).map(x => Number(x.season?.points) || 0), 0);
+  const deficit = Math.max(0, leaderPoints - (Number(d.season?.points) || 0));
   const eliminated = seasonStarted && d.probability === 0;
   const clinched = seasonStarted && d.probability === 100;
   const probText = eliminated
